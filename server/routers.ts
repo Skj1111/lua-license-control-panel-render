@@ -2,12 +2,15 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { router, publicProcedure, protectedProcedure, adminProcedure, ownerProcedure, superOwnerProcedure } from "./_core/trpc";
-import { ENV } from "./_core/env";
-import { COOKIE_NAME } from "@shared/const";
-import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { getDb } from "./db";
 import { users } from "../drizzle/schema";
+import { createLocalUser, getUserByUsername } from "./db";
+import { hashPassword, verifyPassword, getLoginRateLimitKey, isLoginRateLimited, recordFailedLogin, clearFailedLogins } from "./passwordAuth";
+import { SignJWT } from "jose";
+import { ENV } from "./_core/env";
+import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
+import { getSessionCookieOptions } from "./_core/cookies";
 import { changeUsername, createReferral, deleteAllKeys, deleteAllReferrals, deleteKey, deleteReferral, deleteUser, durationToMinutes, generateKey, getActiveSystemAnnouncement, getAllKeysOverview, getApiSharedSecret, getBindings, getReferralOverview, getSeasonControlCounts, getStats, getSystemAnnouncement, getUsernameChangeAvailability, LICENSE_DURATION_UNITS, listAuditLogs, listKeys, listReferrals, listUsers, promoteConfiguredSuperOwner, redeemReferral, removeOwnerAccess, revokeReferral, setAdminAccess, setKeyStatus, setUsername, unbindDevice, updateLicense, updateSystemAnnouncement } from "./license";
 import { getServerMaintenance, updateServerMaintenance } from "./maintenance";
 import { createTelegramScope, getTelegramChannel, getTelegramSettings, getTelegramSetupState, listTelegramChannels, listTelegramScopeCandidates, mapTelegramLicense, normalizeTelegramChannelUrl, saveTelegramChannel, updateTelegramSettings } from "./telegram";
@@ -28,6 +31,24 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
+    login: publicProcedure.input(z.object({ username: z.string(), password: z.string() })).mutation(async ({ input, ctx }) => {
+      const rateKey = getLoginRateLimitKey(input.username, ctx.req.ip);
+      if (isLoginRateLimited(rateKey)) throw new TRPCError({ code: "TOO_MANY_REQUESTS" });
+      const user = await getUserByUsername(input.username);
+      if (!user || !verifyPassword(input.password, user.passwordHash)) {
+        recordFailedLogin(rateKey);
+        throw new TRPCError({ code: "UNAUTHORIZED" });
+      }
+      clearFailedLogins(rateKey);
+      const token = await new SignJWT({ openId: user.openId }).setProtectedHeader({ alg: "HS256" }).setExpirationTime("1y").sign(new TextEncoder().encode(ENV.cookieSecret));
+      ctx.res.cookie(COOKIE_NAME, token, { ...getSessionCookieOptions(ctx.req), maxAge: ONE_YEAR_MS });
+      return { success: true };
+    }),
+    register: publicProcedure.input(z.object({ username: z.string().min(3), password: z.string().min(8) })).mutation(async ({ input }) => {
+      if (await getUserByUsername(input.username)) throw new TRPCError({ code: "CONFLICT" });
+      await createLocalUser(input.username, hashPassword(input.password));
+      return { success: true };
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
@@ -38,13 +59,13 @@ export const appRouter = router({
     identity: protectedProcedure.query(async ({ ctx }) => {
       await promoteConfiguredSuperOwner(ctx.user.openId);
       const usernameChange = getUsernameChangeAvailability(ctx.user.usernameChangedAt);
-      return { role: ctx.user.openId === ENV.ownerOpenId ? "super_owner" as const : ctx.user.role, accessStatus: ctx.user.accessStatus, username: ctx.user.username, email: ctx.user.email, usernameChangedAt: ctx.user.usernameChangedAt, usernameChangeAvailable: usernameChange.available, usernameChangeAvailableAt: usernameChange.nextAllowedAt };
+      return { role: ctx.user.role, accessStatus: ctx.user.accessStatus, username: ctx.user.username, email: ctx.user.email, usernameChangedAt: ctx.user.usernameChangedAt, usernameChangeAvailable: usernameChange.available, usernameChangeAvailableAt: usernameChange.nextAllowedAt };
     }),
     overview: ownerProcedure.query(async ({ ctx }) => getStats({ id: ctx.user.id, isOwner: true })),
-    keys: adminProcedure.query(async ({ ctx }) => listKeys({ id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" || ctx.user.openId === ENV.ownerOpenId })),
+    keys: adminProcedure.query(async ({ ctx }) => listKeys({ id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" })),
     homeKeys: adminProcedure.query(async ({ ctx }) => listKeys({ id: ctx.user.id, isOwner: false })),
     users: ownerProcedure.query(async () => listUsers()),
-    bindings: adminProcedure.input(z.object({ keyId: z.number().int().positive() })).query(async ({ input, ctx }) => getBindings(input.keyId, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" || ctx.user.openId === ENV.ownerOpenId })),
+    bindings: adminProcedure.input(z.object({ keyId: z.number().int().positive() })).query(async ({ input, ctx }) => getBindings(input.keyId, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" })),
     apiConfig: ownerProcedure.query(() => ({ sharedSecret: getApiSharedSecret() })),
     audit: ownerProcedure.query(() => listAuditLogs()),
   }),
@@ -60,10 +81,10 @@ export const appRouter = router({
       const durationMinutes = durationToMinutes(input.durationAmount, input.durationUnit);
       return generateKey(durationMinutes, ctx.user.id, input.customPrefix, input.maxDevices, ctx.user.username);
     }),
-    setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["active", "expired", "revoked", "unused"]) })).mutation(({ input, ctx }) => setKeyStatus(input.id, input.status, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" || ctx.user.openId === ENV.ownerOpenId })),
-    update: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["active", "expired", "revoked", "unused"]), expiresAt: z.coerce.date().optional(), maxDevices: z.number().int().min(1).max(100) })).mutation(({ input, ctx }) => updateLicense(input.id, { status: input.status, expiresAt: input.expiresAt, maxDevices: input.maxDevices }, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" || ctx.user.openId === ENV.ownerOpenId })),
-    delete: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteKey(input.id, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" || ctx.user.openId === ENV.ownerOpenId })),
-    unbind: adminProcedure.input(z.object({ bindingId: z.number().int().positive() })).mutation(({ input, ctx }) => unbindDevice(input.bindingId, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" || ctx.user.openId === ENV.ownerOpenId })),
+    setStatus: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["active", "expired", "revoked", "unused"]) })).mutation(({ input, ctx }) => setKeyStatus(input.id, input.status, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" })),
+    update: adminProcedure.input(z.object({ id: z.number().int().positive(), status: z.enum(["active", "expired", "revoked", "unused"]), expiresAt: z.coerce.date().optional(), maxDevices: z.number().int().min(1).max(100) })).mutation(({ input, ctx }) => updateLicense(input.id, { status: input.status, expiresAt: input.expiresAt, maxDevices: input.maxDevices }, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" })),
+    delete: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input, ctx }) => deleteKey(input.id, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" })),
+    unbind: adminProcedure.input(z.object({ bindingId: z.number().int().positive() })).mutation(({ input, ctx }) => unbindDevice(input.bindingId, { id: ctx.user.id, isOwner: ctx.user.role === "super_owner" || ctx.user.role === "owner" })),
   }),
   referrals: router({
     list: ownerProcedure.query(() => listReferrals()),
