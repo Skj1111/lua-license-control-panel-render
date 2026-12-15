@@ -32,6 +32,22 @@ The managed environment supplies database, OAuth, owner, and session variables. 
 
 The fresh schema defines users, licenses, device bindings, referrals, audit logs, maintenance, announcements, and Telegram extension tables. The starter user table is evolved to the extended role model. No production business data is seeded.
 
+### First run: create the owner account
+
+No account is seeded. Create the first local owner from environment variables:
+
+```bash
+cp .env.example .env      # set DATABASE_URL, JWT_SECRET, OWNER_USERNAME, OWNER_PASSWORD
+pnpm db:push              # apply the schema
+pnpm setup:owner          # create or repair the owner account
+```
+
+The script prints the account's `openId`. Put that value in `OWNER_OPEN_ID` and run
+`pnpm setup:owner` again to promote the account to Super Owner — Super Owner-only
+pages stay locked until the signed-in user's `openId` matches `OWNER_OPEN_ID`.
+Accounts created through the Register button start as `pending` and cannot manage
+anything until an authorised referral is redeemed.
+
 Run the verification suite before release:
 
 ```bash
