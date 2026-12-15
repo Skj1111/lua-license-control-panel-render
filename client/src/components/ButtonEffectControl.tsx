@@ -60,11 +60,11 @@ export default function ButtonEffectControl() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="eyebrow">BUTTON FX</p>
-              <p className="mt-2 font-display text-lg tracking-[.14em] text-cyan-100">TRANSPARENCY</p>
+              <p className="mt-2 font-display text-lg tracking-[.14em] text-slate-100">TRANSPARENCY</p>
             </div>
             <button
               onClick={() => setOpen(false)}
-              className="text-slate-500 transition-colors hover:text-cyan-100"
+              className="text-slate-500 transition-colors hover:text-slate-100"
               aria-label="Close button effect presets"
             >
               <X className="h-4 w-4" />
@@ -82,14 +82,14 @@ export default function ButtonEffectControl() {
                   className={
                     "flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors " +
                     (isActive
-                      ? "border-cyan-300/60 bg-cyan-300/10 text-cyan-50"
-                      : "border-cyan-200/15 text-slate-400 hover:border-cyan-200/35 hover:text-cyan-100")
+                      ? "border-rose-400/60 bg-rose-500/10 text-slate-50"
+                      : "border-white/10 text-slate-400 hover:border-white/10 hover:text-slate-100")
                   }
                 >
                   <span
                     className={
                       "grid h-6 w-6 shrink-0 place-items-center rounded border font-display text-xs font-bold " +
-                      (isActive ? "border-cyan-300/70 text-cyan-100" : "border-slate-600 text-slate-400")
+                      (isActive ? "border-rose-400/70 text-slate-100" : "border-slate-600 text-slate-400")
                     }
                   >
                     {preset.id}

@@ -18,7 +18,7 @@ describe("local authentication migration", () => {
     }
     expect(main).toContain('credentials: "include"');
     expect(auth).toContain("trpc.auth.login.useMutation");
-    expect(layout).toContain("RETURN TO LOGIN");
+    expect(layout).toContain("Return to login");
   });
 
   it("has no runtime OAuth implementation and no deleted login helper", () => {

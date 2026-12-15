@@ -36,7 +36,7 @@ export default function DeviceBindings() {
     return (
       <Card className="hud-panel mx-auto mt-10 max-w-xl">
         <CardContent className="p-8 text-center">
-          <ShieldAlert className="mx-auto h-8 w-8 text-pink-300" />
+          <ShieldAlert className="mx-auto h-8 w-8 text-rose-400" />
           <p className="eyebrow mt-4">RESTRICTED NODE</p>
           <h1 className="neon-heading mt-2 text-3xl">SUPER OWNER ONLY</h1>
           <p className="mt-4 text-sm text-slate-400">
@@ -55,7 +55,7 @@ export default function DeviceBindings() {
 
   return (
     <>
-      <header className="flex flex-col gap-5 border-b border-cyan-300/15 pb-7 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-5 border-b border-white/10 pb-7 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">SUPER OWNER // DEVICE FINGERPRINTS</p>
           <h1 className="neon-heading mt-2 text-4xl sm:text-5xl">DEVICE BINDINGS</h1>
@@ -66,7 +66,7 @@ export default function DeviceBindings() {
         </div>
         <Button
           variant="ghost"
-          className="text-cyan-200 hover:bg-cyan-300/10"
+          className="text-rose-200 hover:bg-rose-500/10"
           onClick={() => void devices.refetch()}
         >
           <RefreshCw className="mr-2 h-4 w-4" />
@@ -77,28 +77,28 @@ export default function DeviceBindings() {
       <section className="mt-7 grid gap-4 sm:grid-cols-3">
         <Card className="hud-panel">
           <CardContent className="flex items-center gap-4 p-6">
-            <Fingerprint className="h-8 w-8 text-cyan-300" />
+            <Fingerprint className="h-8 w-8 text-rose-300" />
             <div>
               <p className="stat-label">distinct devices</p>
-              <p className="mt-2 font-display text-3xl text-cyan-100">{String(totalDevices).padStart(2, "0")}</p>
+              <p className="mt-2 font-display text-3xl text-slate-100">{String(totalDevices).padStart(2, "0")}</p>
             </div>
           </CardContent>
         </Card>
         <Card className="hud-panel">
           <CardContent className="flex items-center gap-4 p-6">
-            <KeyRound className="h-8 w-8 text-violet-300" />
+            <KeyRound className="h-8 w-8 text-rose-300" />
             <div>
               <p className="stat-label">active bindings</p>
-              <p className="mt-2 font-display text-3xl text-cyan-100">{String(totalBindings).padStart(2, "0")}</p>
+              <p className="mt-2 font-display text-3xl text-slate-100">{String(totalBindings).padStart(2, "0")}</p>
             </div>
           </CardContent>
         </Card>
         <Card className="hud-panel">
           <CardContent className="flex items-center gap-4 p-6">
-            <ShieldAlert className="h-8 w-8 text-pink-300" />
+            <ShieldAlert className="h-8 w-8 text-rose-400" />
             <div>
               <p className="stat-label">devices holding 2+ keys</p>
-              <p className="mt-2 font-display text-3xl text-cyan-100">{String(multiKeyDevices).padStart(2, "0")}</p>
+              <p className="mt-2 font-display text-3xl text-slate-100">{String(multiKeyDevices).padStart(2, "0")}</p>
             </div>
           </CardContent>
         </Card>
@@ -107,7 +107,7 @@ export default function DeviceBindings() {
       <section className="mt-6">
         <Card className="hud-panel overflow-hidden">
           <CardContent className="p-0">
-            <div className="flex flex-wrap items-center gap-3 border-b border-cyan-300/15 p-5">
+            <div className="flex flex-wrap items-center gap-3 border-b border-white/10 p-5">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
@@ -120,7 +120,7 @@ export default function DeviceBindings() {
                 {query && (
                   <button
                     onClick={() => setQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-cyan-100"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-100"
                     aria-label="Clear search"
                   >
                     <X className="h-4 w-4" />
@@ -129,7 +129,7 @@ export default function DeviceBindings() {
               </div>
               <Button
                 variant="ghost"
-                className={multiOnly ? "text-cyan-100 bg-cyan-300/10" : "text-slate-400 hover:bg-cyan-300/10"}
+                className={multiOnly ? "text-slate-100 bg-rose-500/10" : "text-slate-400 hover:bg-rose-500/10"}
                 onClick={() => setMultiOnly(value => !value)}
                 aria-pressed={multiOnly}
               >
@@ -164,7 +164,7 @@ export default function DeviceBindings() {
                         </div>
                       </td>
                       <td>
-                        <span className={row.keyCount > 1 ? "text-violet-200" : "text-slate-300"}>
+                        <span className={row.keyCount > 1 ? "text-slate-400" : "text-slate-300"}>
                           {row.keyCount}
                         </span>
                       </td>

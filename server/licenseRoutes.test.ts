@@ -114,7 +114,7 @@ describe("post-redemption username onboarding", () => {
     expect(routerSource).toContain("referralOverview: superOwnerProcedure");
     expect(routerSource).toContain("deleteAllKeys: superOwnerProcedure");
     expect(routerSource).toContain("deleteAllReferrals: superOwnerProcedure");
-    expect(overview).toContain("Delete <span className=\"text-pink-200\">{count}</span>");
+    expect(overview).toContain("Delete <span className=\"text-rose-300\">{count}</span>");
     expect(overview).toContain("Every current license key and its device bindings will be removed.");
     expect(service).toContain('action: "all_keys_deleted"');
     expect(service).toContain('action: "all_referrals_deleted"');
