@@ -3,10 +3,11 @@ import express from "express";
 import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-  import { registerStorageProxy } from "./storageProxy";
+import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { registerLicenseRoutes } from "../licenseRoutes";
+import { ensureLocalAuthSchema } from "../localAuthSchema";
 import { serveStatic, setupVite } from "./vite";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -29,6 +30,7 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  await ensureLocalAuthSchema();
   const app = express();
   const server = createServer(app);
   // Configure body parser with larger size limit for file uploads
