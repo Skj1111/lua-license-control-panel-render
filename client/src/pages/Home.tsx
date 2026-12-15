@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { TRPCClientError } from "@trpc/client";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,7 +51,16 @@ export default function Home() {
     try {
       await login(credentials);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Login failed");
+      const code = error instanceof TRPCClientError ? error.data?.code : undefined;
+      const message =
+        code === "UNAUTHORIZED"
+          ? "Invalid username or password."
+          : code === "TOO_MANY_REQUESTS"
+            ? "Too many attempts. Try again in a minute."
+            : error instanceof Error
+              ? error.message
+              : "Login failed";
+      toast.error(message);
     }
   };
 
