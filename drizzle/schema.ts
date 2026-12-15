@@ -1,4 +1,4 @@
-import { boolean, int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { boolean, index, int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
@@ -78,13 +78,22 @@ export const auditLogs = mysqlTable("audit_logs", {
  * Server-authoritative list of distinct hashed device bindings. `boundDeviceId` remains
  * the first bound device for backwards compatibility; this table enforces maxDevices.
  */
-export const deviceBindings = mysqlTable("device_bindings", {
-  id: int("id").autoincrement().primaryKey(),
-  licenseKeyId: int("licenseKeyId").notNull(),
-  deviceHash: varchar("deviceHash", { length: 128 }).notNull().unique(),
-  firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
-  lastSeenAt: timestamp("lastSeenAt").defaultNow().onUpdateNow().notNull(),
-});
+export const deviceBindings = mysqlTable(
+  "device_bindings",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    licenseKeyId: int("licenseKeyId").notNull(),
+    // A device may hold several keys at once, so the hash is no longer globally
+    // unique. Uniqueness is scoped to (license, device) below.
+    deviceHash: varchar("deviceHash", { length: 128 }).notNull(),
+    firstSeenAt: timestamp("firstSeenAt").defaultNow().notNull(),
+    lastSeenAt: timestamp("lastSeenAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    uniqueIndex("device_bindings_license_device_unique").on(table.licenseKeyId, table.deviceHash),
+    index("device_bindings_device_hash_idx").on(table.deviceHash),
+  ],
+);
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

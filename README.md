@@ -10,7 +10,7 @@ This project is an **independent full-stack license-management platform**. It pr
 |---|---|
 | License validation | `POST /api/license/validate` accepts JSON `{ "key": string, "device_id": string }`, fails closed, rate-limits requests, and returns `Cache-Control: no-store`. |
 | Device privacy | The server derives a keyed hash from the submitted device identity and stores only the hash. Raw device IDs are never stored in the database or audit history. |
-| Device ownership | A device belongs to one license at a time. It can move only from a revoked or expired source key; active-key replacement is rejected. |
+| Device ownership | A device may hold several license keys at once. Each key keeps its own `maxDevices` capacity, and a single-slot key still rejects a device it is not bound to. |
 | Roles | Super Owner, Owner, and Admin permissions are enforced on the server. New signed-in accounts remain pending until an authorized referral is redeemed. |
 | Presentation features | Maintenance and announcement routes are isolated from license decisions. Telegram tickets are short-lived, hashed, single-use, device-bound, and require an explicit mapping. |
 | Lua execution gate | The Merged Lua flow performs storage preflight, identity resolution, canonical validation, maintenance and announcement presentation, then invokes protected main code only after authorization succeeds. |

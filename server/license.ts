@@ -548,10 +548,13 @@ export function evaluateCanonicalValidation(
   row: { status: CanonicalLicenseStatus; expiresAt: Date | null; boundDeviceId: string | null; maxDevices?: number },
   deviceHash: string,
   now = new Date(),
+  deviceAlreadyBoundToThisLicense = false,
 ): ValidationResponse {
   if (row.status === "revoked") return validationResponse("invalid");
   if (row.status === "expired" || Boolean(row.expiresAt && row.expiresAt.getTime() <= now.getTime())) return validationResponse("expired");
-  if (row.boundDeviceId && row.boundDeviceId !== deviceHash && (row.maxDevices ?? 1) <= 1) return validationResponse("device_mismatch");
+  // A device may hold several keys, so a different primary device is only a
+  // mismatch for a single-slot key that this device is not already bound to.
+  if (!deviceAlreadyBoundToThisLicense && row.boundDeviceId && row.boundDeviceId !== deviceHash && (row.maxDevices ?? 1) <= 1) return validationResponse("device_mismatch");
   return validationResponse("valid");
 }
 
@@ -559,9 +562,10 @@ export function evaluateLicenseValidation(
   row: { status: CanonicalLicenseStatus; expiresAt: Date | null; boundDeviceId: string | null; maxDevices?: number } | null,
   deviceHash: string,
   now = new Date(),
+  deviceAlreadyBoundToThisLicense = false,
 ): ValidationResponse {
   if (!row) return validationResponse("not_registered");
-  return evaluateCanonicalValidation(row, deviceHash, now);
+  return evaluateCanonicalValidation(row, deviceHash, now, deviceAlreadyBoundToThisLicense);
 }
 
 export function isDeviceLimitReached(boundDeviceCount: number, maxDevices: number) {
@@ -592,76 +596,62 @@ export async function validateCanonicalLicense(key: string, deviceId: string): P
   const deviceHash = hashDevice(deviceId);
 
   const result = await db.transaction(async tx => {
-    const reject = (status: ValidationStatus) => ({ response: validationResponse(status), replacementSourceLicenseId: null as number | null });
+    const reject = (status: ValidationStatus) => ({ response: validationResponse(status), addedAdditionalKey: false });
     const row = (await tx.select().from(licenses).where(eq(licenses.keyValue, normalizedKey)).limit(1))[0];
     if (!row) return reject("not_registered");
 
     // Lock the parent row before evaluating expiry, counting bindings, or starting
     // a duration clock. This makes first activation exactly-once under concurrency.
+    // It also serialises capacity checks for this key, so two devices racing for the
+    // last slot cannot both insert.
     await tx.execute(sql`select ${licenses.id} from ${licenses} where ${licenses.id} = ${row.id} for update`);
     const lockedRow = (await tx.select().from(licenses).where(eq(licenses.id, row.id)).limit(1))[0];
     const now = new Date();
-    const decision = evaluateLicenseValidation(lockedRow, deviceHash, now);
+
+    // Ownership is scoped to this license, not to the device. A device may hold
+    // several keys at once, so the only question here is whether this specific
+    // (license, device) pair already exists.
+    const existingBinding = (await tx
+      .select()
+      .from(deviceBindings)
+      .where(and(eq(deviceBindings.licenseKeyId, lockedRow.id), eq(deviceBindings.deviceHash, deviceHash)))
+      .limit(1))[0];
+
+    const decision = evaluateLicenseValidation(lockedRow, deviceHash, now, Boolean(existingBinding));
     if (!decision.success) {
       if (decision.status === "expired" && lockedRow.status !== "expired") await tx.update(licenses).set({ status: "expired" }).where(eq(licenses.id, lockedRow.id));
-      return { response: decision, replacementSourceLicenseId: null };
+      return { response: decision, addedAdditionalKey: false };
     }
 
-    // The device-hash uniqueness record is locked independently from the target
-    // license. This makes a permitted replacement a single atomic ownership move.
-    await tx.execute(sql`select ${deviceBindings.id} from ${deviceBindings} where ${deviceBindings.deviceHash} = ${deviceHash} for update`);
-    let existingBinding = (await tx.select().from(deviceBindings).where(eq(deviceBindings.deviceHash, deviceHash)).limit(1))[0];
-    let replacementSourceLicenseId: number | null = null;
-    if (existingBinding && existingBinding.licenseKeyId !== lockedRow.id) {
-      const sourceLicense = (await tx.select().from(licenses).where(eq(licenses.id, existingBinding.licenseKeyId)).limit(1))[0];
-      if (!sourceLicense) return reject("device_mismatch");
-      await tx.execute(sql`select ${licenses.id} from ${licenses} where ${licenses.id} = ${sourceLicense.id} for update`);
-      const lockedSourceLicense = (await tx.select().from(licenses).where(eq(licenses.id, sourceLicense.id)).limit(1))[0];
-      if (!lockedSourceLicense || !isSafeReplacementBindingSource(lockedSourceLicense, now)) return reject("device_mismatch");
-
-      const targetBindingCount = Number((await tx.select({ value: sql<number>`count(*)` }).from(deviceBindings).where(eq(deviceBindings.licenseKeyId, lockedRow.id)))[0]?.value ?? 0);
-      if (isDeviceLimitReached(targetBindingCount, lockedRow.maxDevices)) return reject("device_max_reached");
-
-      await tx.update(deviceBindings).set({ licenseKeyId: lockedRow.id, lastSeenAt: now }).where(eq(deviceBindings.id, existingBinding.id));
-      const nextSourceBinding = (await tx.select({ deviceHash: deviceBindings.deviceHash }).from(deviceBindings).where(eq(deviceBindings.licenseKeyId, lockedSourceLicense.id)).limit(1))[0];
-      await tx.update(licenses).set({
-        boundDeviceId: nextSourceBinding?.deviceHash ?? null,
-        ...(lockedSourceLicense.status !== "revoked" && (lockedSourceLicense.status === "expired" || Boolean(lockedSourceLicense.expiresAt && lockedSourceLicense.expiresAt.getTime() <= now.getTime())) ? { status: "expired" } : {}),
-      }).where(eq(licenses.id, lockedSourceLicense.id));
-      existingBinding = { ...existingBinding, licenseKeyId: lockedRow.id };
-      replacementSourceLicenseId = lockedSourceLicense.id;
-    }
-
+    let addedAdditionalKey = false;
     if (!existingBinding) {
       const bindingCount = Number((await tx.select({ value: sql<number>`count(*)` }).from(deviceBindings).where(eq(deviceBindings.licenseKeyId, lockedRow.id)))[0]?.value ?? 0);
       if (isDeviceLimitReached(bindingCount, lockedRow.maxDevices)) return reject("device_max_reached");
       await tx.insert(deviceBindings).values({ licenseKeyId: lockedRow.id, deviceHash });
+      addedAdditionalKey = bindingCount > 0;
+    } else {
+      await tx.update(deviceBindings).set({ lastSeenAt: now }).where(eq(deviceBindings.id, existingBinding.id));
     }
 
     const activation = getActivationTransition(lockedRow);
-    if (!lockedRow.boundDeviceId) {
-      await tx.update(licenses).set({
-        boundDeviceId: deviceHash,
-        status: "active",
-        ...(activation.activatesNow ? { activatedAt: activation.activatedAt, expiresAt: activation.expiresAt } : {}),
-      }).where(eq(licenses.id, lockedRow.id));
-    } else {
-      await tx.update(licenses).set({
-        status: "active",
-        ...(activation.activatesNow ? { activatedAt: activation.activatedAt, expiresAt: activation.expiresAt } : {}),
-      }).where(eq(licenses.id, lockedRow.id));
-      if (existingBinding) await tx.update(deviceBindings).set({ lastSeenAt: new Date() }).where(eq(deviceBindings.id, existingBinding.id));
-    }
+    await tx.update(licenses).set({
+      // `boundDeviceId` remains the first (primary) device for display and for
+      // callers that still read a single value. It is never overwritten.
+      ...(lockedRow.boundDeviceId ? {} : { boundDeviceId: deviceHash }),
+      status: "active",
+      ...(activation.activatesNow ? { activatedAt: activation.activatedAt, expiresAt: activation.expiresAt } : {}),
+    }).where(eq(licenses.id, lockedRow.id));
+
     return {
       response: { ...decision, ...(activation.expiresAt ? { expiresAt: activation.expiresAt.toISOString() } : {}) },
-      replacementSourceLicenseId,
+      addedAdditionalKey,
     };
   });
 
   if (result.response.success) {
     await recordAudit(null, "device_bound", "license", undefined, normalizedKey, "server-authoritative validation accepted");
-    if (result.replacementSourceLicenseId != null) {
-      await recordAudit(null, "device_rebound_from_retired_license", "license", undefined, normalizedKey, `sourceLicenseId=${result.replacementSourceLicenseId}`);
+    if (result.addedAdditionalKey) {
+      await recordAudit(null, "device_bound_additional_key", "license", undefined, normalizedKey, "device now holds more than one active key");
     }
   }
   return result.response;
