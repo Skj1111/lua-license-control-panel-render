@@ -11,7 +11,7 @@ import { SignJWT } from "jose";
 import { ENV } from "./_core/env";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
-import { changeUsername, createReferral, deleteAllKeys, deleteAllReferrals, deleteKey, deleteReferral, deleteUser, durationToMinutes, generateKey, getActiveSystemAnnouncement, getAllKeysOverview, getApiSharedSecret, getBindings, getReferralOverview, getSeasonControlCounts, getStats, getSystemAnnouncement, getUsernameChangeAvailability, LICENSE_DURATION_UNITS, listAuditLogs, listKeys, listReferrals, listUsers, promoteConfiguredSuperOwner, redeemReferral, removeOwnerAccess, revokeReferral, setAdminAccess, setKeyStatus, setUsername, unbindDevice, updateLicense, updateSystemAnnouncement } from "./license";
+import { changeUsername, createReferral, deleteAllKeys, deleteAllReferrals, deleteKey, deleteReferral, deleteUser, durationToMinutes, generateKey, getActiveSystemAnnouncement, getAllKeysOverview, getApiSharedSecret, getBindings, getDeviceBindingOverview, getReferralOverview, getSeasonControlCounts, getStats, getSystemAnnouncement, getUsernameChangeAvailability, LICENSE_DURATION_UNITS, listAuditLogs, listKeys, listReferrals, listUsers, promoteConfiguredSuperOwner, redeemReferral, removeOwnerAccess, revokeReferral, setAdminAccess, setKeyStatus, setUsername, unbindDevice, updateLicense, updateSystemAnnouncement } from "./license";
 import { getServerMaintenance, updateServerMaintenance } from "./maintenance";
 import { createTelegramScope, getTelegramChannel, getTelegramSettings, getTelegramSetupState, listTelegramChannels, listTelegramScopeCandidates, mapTelegramLicense, normalizeTelegramChannelUrl, saveTelegramChannel, updateTelegramSettings } from "./telegram";
 
@@ -142,6 +142,7 @@ export const appRouter = router({
     deleteAllReferrals: superOwnerProcedure.mutation(({ ctx }) => deleteAllReferrals(ctx.user.id)),
     referralOverview: superOwnerProcedure.query(() => getReferralOverview()),
     allKeysOverview: superOwnerProcedure.query(() => getAllKeysOverview()),
+    deviceBindingsOverview: superOwnerProcedure.query(() => getDeviceBindingOverview()),
   }),
 });
 

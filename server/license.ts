@@ -447,6 +447,58 @@ export async function getBindings(keyId: number, actor: LicenseActor) {
   return db.select().from(deviceBindings).where(eq(deviceBindings.licenseKeyId, keyId)).orderBy(desc(deviceBindings.firstSeenAt));
 }
 
+/**
+ * One row per distinct device, listing every key that device currently holds.
+ * Bindings are scoped per (license, device), so a device may appear under several
+ * keys at once. The raw hash is never returned in full — only a short fingerprint.
+ */
+export async function getDeviceBindingOverview() {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db.select({
+    deviceHash: deviceBindings.deviceHash,
+    firstSeenAt: deviceBindings.firstSeenAt,
+    lastSeenAt: deviceBindings.lastSeenAt,
+    licenseId: licenses.id,
+    keyValue: licenses.keyValue,
+    status: licenses.status,
+    expiresAt: licenses.expiresAt,
+    maxDevices: licenses.maxDevices,
+  })
+    .from(deviceBindings)
+    .innerJoin(licenses, eq(deviceBindings.licenseKeyId, licenses.id))
+    .orderBy(desc(deviceBindings.lastSeenAt));
+
+  type DeviceEntry = {
+    fingerprint: string;
+    firstSeenAt: Date;
+    lastSeenAt: Date;
+    keys: Array<{ id: number; keyValue: string; status: CanonicalLicenseStatus; maxDevices: number }>;
+  };
+  const byDevice = new Map<string, DeviceEntry>();
+  for (const row of rows) {
+    const entry = byDevice.get(row.deviceHash) ?? {
+      fingerprint: `${row.deviceHash.slice(0, 10)}\u2026${row.deviceHash.slice(-4)}`,
+      firstSeenAt: row.firstSeenAt,
+      lastSeenAt: row.lastSeenAt,
+      keys: [],
+    };
+    if (row.firstSeenAt.getTime() < entry.firstSeenAt.getTime()) entry.firstSeenAt = row.firstSeenAt;
+    if (row.lastSeenAt.getTime() > entry.lastSeenAt.getTime()) entry.lastSeenAt = row.lastSeenAt;
+    entry.keys.push({
+      id: row.licenseId,
+      keyValue: row.keyValue,
+      status: effectiveStatus(row.status, row.expiresAt),
+      maxDevices: Number(row.maxDevices),
+    });
+    byDevice.set(row.deviceHash, entry);
+  }
+
+  return Array.from(byDevice.values())
+    .map(entry => ({ ...entry, keyCount: entry.keys.length }))
+    .sort((a, b) => b.keyCount - a.keyCount || b.lastSeenAt.getTime() - a.lastSeenAt.getTime());
+}
+
 export async function unbindDevice(bindingId: number, actor: LicenseActor) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { Link, useLocation } from "wouter";
 import {
+  Fingerprint,
   KeyRound,
   LayoutDashboard,
   LoaderCircle,
@@ -26,6 +27,7 @@ const NAV_ENTRIES: NavEntry[] = [
   { href: "/#key-registry", label: "Key registry", icon: ShieldCheck, superOnly: false },
   { href: "/super-owner", label: "Super Owner overview", icon: Users, superOnly: true },
   { href: "/keys", label: "Complete registry", icon: KeyRound, superOnly: true },
+  { href: "/devices", label: "Devices", icon: Fingerprint, superOnly: true },
   { href: "/system-control", label: "System control", icon: Settings, superOnly: true },
   { href: "/announcement-control", label: "Announcements", icon: Megaphone, superOnly: true },
 ];
