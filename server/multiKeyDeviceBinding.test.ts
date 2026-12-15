@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { evaluateLicenseValidation } from "./license";
+import { evaluateLicenseValidation, isDeviceKeyLimitReached, MAX_ACTIVE_KEYS_PER_DEVICE } from "./license";
 
 const future = new Date("2027-09-01T00:00:00.000Z");
 const now = new Date("2026-08-21T00:00:00.000Z");
@@ -9,6 +9,13 @@ const deviceA = "device-hash-a";
 const deviceB = "device-hash-b";
 
 describe("multi-key device binding", () => {
+  it("limits one device to two active license keys", () => {
+    expect(MAX_ACTIVE_KEYS_PER_DEVICE).toBe(2);
+    expect(isDeviceKeyLimitReached(0)).toBe(false);
+    expect(isDeviceKeyLimitReached(1)).toBe(false);
+    expect(isDeviceKeyLimitReached(2)).toBe(true);
+  });
+
   it("lets a device revalidate a key whose primary device is someone else", () => {
     const row = { status: "active" as const, expiresAt: future, boundDeviceId: deviceA, maxDevices: 5 };
     expect(evaluateLicenseValidation(row, deviceB, now, true)).toEqual({

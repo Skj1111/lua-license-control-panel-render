@@ -60,8 +60,8 @@ export default function DeviceBindings() {
           <p className="eyebrow">SUPER OWNER // DEVICE FINGERPRINTS</p>
           <h1 className="neon-heading mt-2 text-4xl sm:text-5xl">DEVICE BINDINGS</h1>
           <p className="mt-3 max-w-2xl text-sm text-slate-400">
-            Every device that has validated a key, grouped by fingerprint. A device may hold several
-            keys at once — each key keeps its own device capacity.
+            Every device that has validated a key, grouped by fingerprint. A device may hold up to
+            two active keys at once — each key keeps its own device capacity.
           </p>
         </div>
         <Button
@@ -97,7 +97,7 @@ export default function DeviceBindings() {
           <CardContent className="flex items-center gap-4 p-6">
             <ShieldAlert className="h-8 w-8 text-rose-400" />
             <div>
-              <p className="stat-label">devices holding 2+ keys</p>
+              <p className="stat-label">devices holding 2 keys</p>
               <p className="mt-2 font-display text-3xl text-slate-100">{String(multiKeyDevices).padStart(2, "0")}</p>
             </div>
           </CardContent>

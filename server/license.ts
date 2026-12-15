@@ -23,6 +23,7 @@ export const RECENT_AUDIT_LOG_LIMIT = 15;
 export const USERNAME_CHANGE_COOLDOWN_MS = 72 * 60 * 60 * 1000;
 export const USERNAME_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9 _.-]{1,30}[A-Za-z0-9])?$/;
 export const GENERATED_LICENSE_KEY_MAX_LENGTH = 50;
+export const MAX_ACTIVE_KEYS_PER_DEVICE = 2;
 export const ANNOUNCEMENT_MESSAGE_MAX_LENGTH = 300;
 export const ANNOUNCEMENT_TITLE_MAX_LENGTH = 80;
 export type AnnouncementDisplayMode = "every_login" | "once_per_day";
@@ -624,6 +625,10 @@ export function isDeviceLimitReached(boundDeviceCount: number, maxDevices: numbe
   return boundDeviceCount >= maxDevices;
 }
 
+export function isDeviceKeyLimitReached(activeKeyCount: number, maxActiveKeys = MAX_ACTIVE_KEYS_PER_DEVICE) {
+  return activeKeyCount >= maxActiveKeys;
+}
+
 export function isSafeReplacementBindingSource(
   row: { status: CanonicalLicenseStatus; expiresAt: Date | null },
   now = new Date(),
@@ -677,6 +682,15 @@ export async function validateCanonicalLicense(key: string, deviceId: string): P
 
     let addedAdditionalKey = false;
     if (!existingBinding) {
+      // Serialize the per-device policy before inserting a new license/device pair.
+      // Revoked and expired keys do not consume an active-key slot.
+      await tx.execute(sql`select ${deviceBindings.id} from ${deviceBindings} where ${deviceBindings.deviceHash} = ${deviceHash} for update`);
+      const deviceLicenseRows = await tx.select({ licenseId: licenses.id, status: licenses.status, expiresAt: licenses.expiresAt })
+        .from(deviceBindings)
+        .innerJoin(licenses, eq(deviceBindings.licenseKeyId, licenses.id))
+        .where(eq(deviceBindings.deviceHash, deviceHash));
+      const activeKeyCount = deviceLicenseRows.filter(item => item.licenseId !== lockedRow.id && item.status === "active" && (!item.expiresAt || item.expiresAt.getTime() > now.getTime())).length;
+      if (isDeviceKeyLimitReached(activeKeyCount)) return reject("device_max_reached");
       const bindingCount = Number((await tx.select({ value: sql<number>`count(*)` }).from(deviceBindings).where(eq(deviceBindings.licenseKeyId, lockedRow.id)))[0]?.value ?? 0);
       if (isDeviceLimitReached(bindingCount, lockedRow.maxDevices)) return reject("device_max_reached");
       await tx.insert(deviceBindings).values({ licenseKeyId: lockedRow.id, deviceHash });
