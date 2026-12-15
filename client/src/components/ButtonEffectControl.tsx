@@ -103,7 +103,7 @@ export default function ButtonEffectControl() {
             })}
           </div>
 
-          <p className="mt-3 border-t border-cyan-200/10 pt-3 text-[10px] leading-4 text-slate-500">
+          <p className="mt-3 border-t border-white/10 pt-3 text-[10px] leading-4 text-slate-500">
             Active: {current.id} — card {Math.round(current.card * 100)}% · panel{" "}
             {Math.round(current.panel * 100)}% · blur {current.blur}px
           </p>

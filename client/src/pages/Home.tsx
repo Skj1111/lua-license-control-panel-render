@@ -42,6 +42,18 @@ export default function Home() {
     onError: (e) => toast.error(e.message),
   });
 
+  const submitCredentials = async () => {
+    if (isRegistering) {
+      registerMutation.mutate(credentials);
+      return;
+    }
+    try {
+      await login(credentials);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Login failed");
+    }
+  };
+
   const apiOrigin = typeof window === "undefined" ? "https://YOUR-PANEL-DOMAIN" : window.location.origin;
   const identity = trpc.dashboard.identity.useQuery();
   const isSuperOwner = identity.data?.role === "super_owner";
@@ -132,14 +144,23 @@ export default function Home() {
   ];
 
   if (!user) return (
-    <div className="min-h-screen grid place-items-center bg-[#07070b] p-6 text-slate-100">
-      <Card className="hud-panel w-full max-w-md border-cyan-300/20 p-8 shadow-2xl shadow-black/40">
-        <div className="brand-mark mb-6">LX</div>
-        <h1 className="neon-heading text-3xl mt-3">{isRegistering ? "CREATE ACCOUNT" : "AUTHENTICATION BUS"}</h1>
-        <div className="mt-8 space-y-4">
-          <Input placeholder="Username" value={credentials.username} onChange={e => setCredentials({...credentials, username: e.target.value})} className="cyber-input" />
-          <Input type="password" placeholder="Password" value={credentials.password} onChange={e => setCredentials({...credentials, password: e.target.value})} className="cyber-input" />
-          <Button className="cyber-button w-full h-12 mt-4" disabled={isLoggingIn || registerMutation.isPending} onClick={() => isRegistering ? registerMutation.mutate(credentials) : login(credentials)}>
+    <div className="grid min-h-screen place-items-center p-6 text-slate-100">
+      <Card className="hud-panel w-full max-w-md p-8">
+        <div className="flex items-center gap-3">
+          <div className="brand-mark">LX</div>
+          <div>
+            <p className="font-display text-[15px] font-semibold tracking-[.16em] text-slate-100">LICENSE//X</p>
+            <p className="text-[9px] uppercase tracking-[.22em] text-slate-500">Control panel</p>
+          </div>
+        </div>
+        <p className="mt-7 text-[10px] font-medium uppercase tracking-[.2em] text-rose-300">
+          {isRegistering ? "New account" : "Sign in"}
+        </p>
+        <h1 className="neon-heading mt-2 text-2xl">{isRegistering ? "CREATE ACCOUNT" : "AUTHENTICATION BUS"}</h1>
+        <div className="mt-7 space-y-4">
+          <Input aria-label="Username" autoComplete="username" placeholder="Username" value={credentials.username} onChange={e => setCredentials({...credentials, username: e.target.value})} className="cyber-input" />
+          <Input aria-label="Password" autoComplete="current-password" type="password" placeholder="Password" value={credentials.password} onChange={e => setCredentials({...credentials, password: e.target.value})} onKeyDown={e => { if (e.key === "Enter") void submitCredentials(); }} className="cyber-input" />
+          <Button className="cyber-button w-full h-12 mt-4" disabled={isLoggingIn || registerMutation.isPending} onClick={submitCredentials}>
             {isLoggingIn || registerMutation.isPending ? "PROCESSING…" : isRegistering ? "REGISTER" : "LOGIN"}
           </Button>
           <Button variant="ghost" className="w-full text-slate-500 hover:text-rose-300 uppercase tracking-[.1em] text-xs" onClick={() => setIsRegistering(!isRegistering)}>

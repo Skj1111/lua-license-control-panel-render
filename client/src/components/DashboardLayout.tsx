@@ -66,26 +66,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
     );
 
-  if (!user)
-    return (
-      <div className="panel-shell grid min-h-screen place-items-center px-5">
-        <div className="hud-panel w-full max-w-sm p-8 text-center">
-          <div className="brand-mark mx-auto">LX</div>
-          <p className="mt-6 text-[10px] font-medium uppercase tracking-[.2em] text-rose-300">
-            Authentication required
-          </p>
-          <h1 className="mt-2 font-display text-2xl font-semibold tracking-wide text-slate-100">
-            Sign in to continue
-          </h1>
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            Use your panel username and password on the login screen.
-          </p>
-          <Link href="/" className="cyber-button mt-6 w-full">
-            Return to login
-          </Link>
-        </div>
-      </div>
-    );
+  // Signed out: hand the page through so the login form on "/" can render.
+  if (!user) return <div className="panel-shell cyber-grid min-h-screen">{children}</div>;
 
   const isOwner =
     identity.data?.role === "super_owner" ||

@@ -18,7 +18,7 @@ describe("local authentication migration", () => {
     }
     expect(main).toContain('credentials: "include"');
     expect(auth).toContain("trpc.auth.login.useMutation");
-    expect(layout).toContain("Return to login");
+    expect(layout).toContain('if (!user) return <div className="panel-shell cyber-grid min-h-screen">{children}</div>;');
   });
 
   it("has no runtime OAuth implementation and no deleted login helper", () => {
